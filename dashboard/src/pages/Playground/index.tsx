@@ -516,7 +516,7 @@ const PlaygroundPage: React.FC = () => {
         }
       >
         {/* QueryFilter */}
-        <QueryFilter
+        <QueryFilter<{ years?: number[]; personas?: string[] }>
           onFinish={async (values) => {
             if (values.years) setSelectedYears(values.years);
             if (values.personas) setSelectedPersonas(values.personas);
