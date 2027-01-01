@@ -1,8 +1,9 @@
 {
   "compilerOptions": {
-    "baseUrl": "./",
     "target": "esnext",
-    "moduleResolution": "node",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["node", "jest", "react", "react-dom"],
     "jsx": "react-jsx",
     "esModuleInterop": true,
     "experimentalDecorators": true,
