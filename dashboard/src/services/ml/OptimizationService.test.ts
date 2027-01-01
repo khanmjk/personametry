@@ -1,5 +1,5 @@
-import { OptimizationService } from '../OptimizationService';
-import { ForecastResult } from '../HoltWintersService';
+import { OptimizationService } from './OptimizationService';
+import type { ForecastResult } from './HoltWintersService';
 
 // Mock Data
 const mockForecast = (value: number): ForecastResult => ({
@@ -9,7 +9,7 @@ const mockForecast = (value: number): ForecastResult => ({
     model: { alpha: 0, beta: 0, gamma: 0}
 });
 
-describe('OptimizationService v2.3', () => {
+describe('OptimizationService', () => {
     let optimizer: OptimizationService;
     
     // Standard Config
@@ -109,12 +109,8 @@ describe('OptimizationService v2.3', () => {
 
         const result = optimizer.solve(forecasts, config);
         
-        // Ambition Factor 0.5 applied to Growth
-        // Expected: 20h * 1.5 * 0.5 = 15h? 
-        // Or logic: baseline * growth * ambition?
-        // Let's check logic: ensureBaseline(20) * 1.5 * 0.5 = 15.
-        
-        expect(result.husband).toBe(15);
+        // v2.4 halves the requested increase, preserving the 20h baseline.
+        expect(result.husband).toBe(25);
         console.log(`✅ Burnout Protection: Target reduced to ${result.husband}h due to low readiness`);
     });
 

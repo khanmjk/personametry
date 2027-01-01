@@ -18,6 +18,13 @@ export interface MLResult {
 const getCurrentYear = () => dayjs().year();
 const getPreviousYear = () => dayjs().year() - 1;
 
+function recentHistory(entries: TimeEntry[]) {
+  const now = dayjs();
+  const start = now.subtract(29, 'day').format('YYYY-MM-DD');
+  const end = now.format('YYYY-MM-DD');
+  return entries.filter(e => start <= e.date && e.date <= end);
+}
+
 export interface RecommendationResult {
     forecasts: Record<string, ForecastResult>;
     optimizedProfile: OptimizedProfile;
@@ -102,7 +109,7 @@ export class MachineLearningService {
       const isSabbaticalYear = p3ActualPrevYear < 120;
       
       if (isSabbaticalYear) {
-          console.log(`[ML] Sabbatical detected: 2025 work avg was ${p3ActualPrevYear.toFixed(0)}h/mo (< 120h threshold)`);
+          console.log(`[ML] Sabbatical detected: ${previousYear} work avg was ${p3ActualPrevYear.toFixed(0)}h/mo (< 120h threshold)`);
           relevantPersonas.forEach(persona => {
               const fourYearAvg = historyBaselineAverage[persona] || 0;
               if (forecasts[persona]) {
@@ -118,7 +125,7 @@ export class MachineLearningService {
       }
 
       // 3. Calculate Readiness
-      const last30Days = entries.filter(e => dayjs(e.date).isAfter(dayjs().subtract(30, 'day')));
+      const last30Days = recentHistory(entries);
       const readinessScore = this.readinessEngine.calculateReadiness(last30Days);
       const readinessBreakdown = this.readinessEngine.calculateReadinessBreakdown(last30Days);
 
@@ -195,7 +202,7 @@ export class MachineLearningService {
       const isSabbaticalYear = p3ActualPrevYear < 120;
       
       if (isSabbaticalYear) {
-          console.log(`[ML] Sabbatical detected: 2025 work avg was ${p3ActualPrevYear.toFixed(0)}h/mo (< 120h threshold)`);
+          console.log(`[ML] Sabbatical detected: ${previousYear} work avg was ${p3ActualPrevYear.toFixed(0)}h/mo (< 120h threshold)`);
           
           // Override ALL persona forecasts with 4-year baseline averages
           relevantPersonas.forEach(persona => {
@@ -215,7 +222,7 @@ export class MachineLearningService {
       // ------------------------------------------
 
       // 3. Calculate Readiness Score + Breakdown
-      const last30Days = entries.filter(e => dayjs(e.date).isAfter(dayjs().subtract(30, 'day')));
+      const last30Days = recentHistory(entries);
       const readinessScore = this.readinessEngine.calculateReadiness(last30Days);
       const readinessBreakdown = this.readinessEngine.calculateReadinessBreakdown(last30Days);
 
@@ -269,31 +276,23 @@ export class MachineLearningService {
 
   private extractMonthlyTimeSeries(entries: TimeEntry[], persona: string) {
     const previousYear = getPreviousYear();
-    const relevantEntries = entries.filter(e => e.prioritisedPersona === persona);
-    let current = dayjs('2015-01-01');
-    const end = dayjs(`${previousYear}-12-31`); // Dynamic: end at previous year
-    
+    // An ISO calendar date belongs to exactly one month. Expanding the last
+    // millisecond of a month by one second used to include the next midnight.
+    const totals = new Map<string, number>();
+    for (const entry of entries) {
+      if (entry.prioritisedPersona !== persona) continue;
+      const key = entry.date.slice(0, 7);
+      totals.set(key, (totals.get(key) ?? 0) + entry.hours);
+    }
     const history: number[] = [];
     const labels: string[] = [];
-
-    while (current.isBefore(end) || current.isSame(end, 'month')) {
-      const monthStart = current.startOf('month');
-      const monthEnd = current.endOf('month');
-      const monthKey = current.format('YYYY-MM');
-
-      const totalHours = relevantEntries
-        .filter(e => {
-            const date = dayjs(e.date);
-            return date.isAfter(monthStart.subtract(1, 'second')) && date.isBefore(monthEnd.add(1, 'second'));
-        })
-        .reduce((sum, e) => sum + e.hours, 0);
-
-      history.push(totalHours);
-      labels.push(monthKey);
-
-      current = current.add(1, 'month');
+    for (let year = 2015; year <= previousYear; year++) {
+      for (let month = 1; month <= 12; month++) {
+        const key = `${year}-${String(month).padStart(2, '0')}`;
+        labels.push(key);
+        history.push(totals.get(key) ?? 0);
+      }
     }
-
     return { history, labels };
   }
 

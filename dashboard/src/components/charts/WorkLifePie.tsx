@@ -8,8 +8,7 @@ import React from 'react';
 import { Pie } from '@ant-design/charts';
 import { Card, Tooltip, Badge } from 'antd';
 import type { TimeEntry } from '@/models/personametry';
-import { MetaWorkLife, META_WORK_LIFE_COLORS } from '@/models/personametry';
-import { sumHours, filterByMetaWorkLife, formatHours } from '@/services/personametryService';
+import { getWorkLifeBreakdown, formatHours } from '@/services/personametryService';
 
 interface WorkLifePieProps {
   entries: TimeEntry[];
@@ -22,17 +21,9 @@ const WorkLifePie: React.FC<WorkLifePieProps> = ({
   title = 'Work-Life Balance',
   height = 300,
 }) => {
-  // Calculate hours by MetaWorkLife category
-  const workHours = sumHours(filterByMetaWorkLife(entries, MetaWorkLife.WORK));
-  const lifeHours = sumHours(filterByMetaWorkLife(entries, MetaWorkLife.LIFE));
-  const sleepHours = sumHours(filterByMetaWorkLife(entries, MetaWorkLife.SLEEP_LIFE));
+  const data = getWorkLifeBreakdown(entries, true);
+  const [workHours, lifeHours, sleepHours] = data.map(slice => slice.value);
   const totalHours = workHours + lifeHours + sleepHours;
-
-  const data = [
-    { type: 'Work', value: Math.round(workHours), color: META_WORK_LIFE_COLORS[MetaWorkLife.WORK] },
-    { type: 'Life', value: Math.round(lifeHours), color: META_WORK_LIFE_COLORS[MetaWorkLife.LIFE] },
-    { type: 'Sleep', value: Math.round(sleepHours), color: META_WORK_LIFE_COLORS[MetaWorkLife.SLEEP_LIFE] },
-  ];
 
   // Calculate percentages
   const workPercent = totalHours > 0 ? ((workHours / totalHours) * 100).toFixed(1) : '0';
@@ -41,6 +32,7 @@ const WorkLifePie: React.FC<WorkLifePieProps> = ({
 
   // Determine balance status
   const getBalanceStatus = (): { text: string; color: string } => {
+    if (!totalHours) return { text: 'NO DATA', color: '#999' };
     const workRatio = workHours / totalHours;
     // Ideal work ratio is around 25-30% (assuming 8-10 hrs work in 24hr day)
     if (workRatio < 0.20) return { text: 'EXCELLENT!', color: '#52c41a' };
@@ -60,10 +52,7 @@ const WorkLifePie: React.FC<WorkLifePieProps> = ({
     height: height - 50,
     scale: { color: { range: data.map(d => d.color) } },
     label: {
-      text: (datum: { type: string; value: number }) => {
-        const pct = totalHours > 0 ? ((datum.value / totalHours) * 100).toFixed(0) : '0';
-        return `${datum.type}\n${pct}%`;
-      },
+      text: (datum: { type: string; percentage: number }) => `${datum.type}\n${datum.percentage}%`,
       style: {
         fontWeight: 'bold',
         fontSize: 12,
@@ -135,7 +124,7 @@ const WorkLifePie: React.FC<WorkLifePieProps> = ({
                 <span style={{ fontSize: 13 }}>{item.type}</span>
               </span>
               <span style={{ fontSize: 12, color: '#666' }}>
-                {totalHours > 0 ? Math.round((item.value / totalHours) * 100) : 0}%
+                {item.percentage}%
               </span>
             </div>
           ))}

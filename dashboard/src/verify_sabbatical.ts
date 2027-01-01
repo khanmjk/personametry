@@ -38,22 +38,23 @@ const runTest = () => {
         }
     });
 
-    // 2. Generate Data for 2025 (Sabbatical - 100h/month < 120h threshold)
+    // The forecast always looks at the previous calendar year.
+    const previousYear = dayjs().year() - 1;
     for (let month = 1; month <= 12; month++) {
-        const date = dayjs(`2025-${month.toString().padStart(2, '0')}-15`).format('YYYY-MM-DD');
+        const date = dayjs(`${previousYear}-${month.toString().padStart(2, '0')}-15`).format('YYYY-MM-DD');
         entries.push(mockEntry(date, 100, p3));
     }
 
     // 3. Run Service
     const mlService = new MachineLearningService();
-    const { forecasts, history2025 } = mlService.prepareBaselines(entries);
+    const { forecasts, history2025Actual: previousActual, currentYear, isSabbaticalYear } = mlService.prepareBaselines(entries);
 
     // 4. Verify Results
     const p3Forecast = forecasts[p3]?.forecast[0] ?? 0;
-    const p3Actual2025 = history2025[p3] ?? 0;
+    const p3Previous = previousActual[p3];
 
-    console.log(`2025 Actual Average: ${p3Actual2025.toFixed(2)}h (Expected ~100)`);
-    console.log(`2026 Forecast: ${p3Forecast.toFixed(2)}h (Expected ~160 from 4-Year Avg)\n`);
+    console.log(`${previousYear} Actual Average: ${p3Previous.toFixed(2)}h (Expected ~100)`);
+    console.log(`${currentYear} Forecast: ${p3Forecast.toFixed(2)}h (Expected ~160 from 4-Year Avg)\n`);
 
     let passed = true;
     
@@ -64,10 +65,10 @@ const runTest = () => {
         passed = false;
     }
 
-    if (p3Actual2025 < 120) {
-        console.log("✅ PASS: 2025 Actual correctly identified as Sabbatical levels.");
+    if (isSabbaticalYear && p3Previous === 100) {
+        console.log("✅ PASS: Previous year correctly identified as Sabbatical levels.");
     } else {
-        console.error("❌ FAIL: 2025 Actual calculation is wrong.");
+        console.error("❌ FAIL: Previous year calculation is wrong.");
         passed = false;
     }
 

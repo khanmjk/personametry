@@ -1,0 +1,70 @@
+name: Dependency health
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main, "codex/**"]
+    paths: [".github/workflows/maintenance.yml", "dashboard/package*.json", "data/etl/requirements.txt", "scripts/dependency_report.py"]
+  pull_request:
+    branches: [main]
+    paths: [".github/workflows/maintenance.yml", "dashboard/package*.json", "data/etl/requirements.txt", "scripts/dependency_report.py"]
+
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: dashboard/.nvmrc
+          package-manager-cache: false
+      - name: Measure release age and version gaps against January baseline
+        run: |
+          python scripts/dependency_report.py --baseline 83d64f5c278c99a2d6541538ea409b3814a0c2af --json inventory.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Compare npm audits on the same runner and report transitive drift
+        run: |
+          mkdir /tmp/baseline
+          git archive 83d64f5c278c99a2d6541538ea409b3814a0c2af dashboard/package.json dashboard/package-lock.json dashboard/.npmrc | tar x -C /tmp/baseline
+          for dir in /tmp/baseline/dashboard dashboard; do
+            for scope in all production; do
+              args=()
+              if [ "$scope" = production ]; then args+=(--omit=dev); fi
+              file="$(basename "$(dirname "$dir")")-$scope.json"
+              if [ "$dir" = dashboard ]; then file="current-$scope.json"; fi
+              (cd "$dir" && npm audit --json "${args[@]}") > "$file" || test "$?" = 1
+              node -e "console.log('$file',require('./$file').metadata.vulnerabilities)"
+            done
+          done
+          (cd dashboard && npm ci --ignore-scripts --no-audit && (npm outdated --all --json || test "$?" = 1) > ../outdated.json)
+          node -e "const p=Object.values(require('./outdated.json')).flat(); console.log('Outdated installed entries:',p.length,'within range:',p.filter(x=>x.current!==x.wanted).length)"
+      - name: Check Python's resolved environment against published advisories
+        run: |
+          python -m venv /tmp/auditor
+          /tmp/auditor/bin/python -m pip install -q pip-audit
+          /tmp/auditor/bin/pip-audit --strict -r data/etl/requirements.txt -f json -o python-audit.json
+      - name: Save inventories, advisory paths and update candidates
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-health
+          path: |
+            inventory.json
+            *-all.json
+            *-production.json
+            python-audit.json
+            outdated.json
+          retention-days: 28
+      - name: Block high or critical runtime findings, critical build findings and growth above six highs
+        run: |
+          node -e "const {high,critical}=require('./current-production.json').metadata.vulnerabilities; const all=require('./current-all.json').metadata.vulnerabilities; if(high+critical+all.critical || all.high>6)process.exit(1)"
+          python -c "import json,sys; sys.exit(bool(json.load(open('inventory.json'))['errors']))"

@@ -1,11 +1,4 @@
-
 import unittest
-import sys
-from unittest.mock import MagicMock
-
-# Mock requests and pandas before importing harvest_api_sync
-sys.modules["requests"] = MagicMock()
-sys.modules["pandas"] = MagicMock()
 
 from harvest_api_sync import clean_nans
 

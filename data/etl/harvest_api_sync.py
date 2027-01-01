@@ -17,11 +17,14 @@ Usage:
 
 import os
 import json
+import math
 import time
 import requests
 import pandas as pd
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from zoneinfo import ZoneInfo
 from harvest_to_json import (
     normalise_task,
     get_prioritised_persona,
@@ -30,10 +33,7 @@ from harvest_to_json import (
     get_tx_day,
     get_type_of_day,
     get_week_num,
-    get_social_context,
-    get_social_entity,
     get_me_time_breakdown,
-    get_commute_context,
     clean_notes,
     MONTH_NAMES
 )
@@ -41,12 +41,23 @@ from harvest_to_json import (
 # Configuration
 DATA_DIR = Path(__file__).parent.parent / "processed"
 OUTPUT_FILE = DATA_DIR / "timeentries_harvest.json"
+DASHBOARD_FILE = DATA_DIR.parents[1] / "dashboard" / "public" / "data" / OUTPUT_FILE.name
 
 # API Config
 HARVEST_API_URL = "https://api.harvestapp.com/v2/time_entries"
 USER_AGENT = "Personametry Integration (github.com/khanmjk/personametry)"
-MAX_RETRIES = 5
+MAX_RETRIES = 3
 BASE_DELAY = 2  # seconds
+REQUEST_TIMEOUT = (5, 30)  # connect, read
+MAX_PAGES = 1000
+
+# Keep the ID for future updates, but never persist raw labels or note-derived
+# fields on new API rows. Deployment separately projects all public snapshots.
+STORED_API_FIELDS = {
+    "date", "year", "month", "day", "dayOfWeek", "monthName", "monthNum",
+    "weekNum", "typeOfDay", "normalisedTask", "metaWorkLife", "prioritisedPersona",
+    "personaTier2", "hours", "startedAt", "endedAt", "meTimeBreakdown", "external_id",
+}
 
 def get_auth_headers():
     """Get headers from environment variables."""
@@ -63,50 +74,81 @@ def get_auth_headers():
         "Content-Type": "application/json"
     }
 
-def fetch_time_entries(from_date):
-    """Fetch time entries from Harvest API with pagination and backoff."""
-    headers = get_auth_headers()
-    params = {
-        "from": from_date,
-        "to": datetime.now().strftime("%Y-%m-%d"),
-        "page": 1,
-        "per_page": 100
-    }
-    
-    all_entries = []
-    
-    print(f"🔄 Fetching data from Harvest since {from_date}...")
-    
-    while True:
+def fetch_page(url, headers, params):
+    """Retry only transient errors, never a credential or schema failure."""
+    for attempt in range(MAX_RETRIES + 1):
+        delay = BASE_DELAY * (2 ** attempt)
         try:
-            response = requests.get(HARVEST_API_URL, headers=headers, params=params)
-            
-            if response.status_code == 429:
-                retry_after = int(response.headers.get("Retry-After", 15))
-                print(f"⚠️ Rate limited. Waiting {retry_after}s...")
-                time.sleep(retry_after)
-                continue
-                
-            response.raise_for_status()
-            data = response.json()
-            
-            entries = data.get("time_entries", [])
-            all_entries.extend(entries)
-            
-            print(f"  - Page {params['page']}: Fetched {len(entries)} entries")
-            
-            if data.get("next_page"):
-                params["page"] = data["next_page"]
-                # Polite delay between pages
-                time.sleep(0.5)
-            else:
-                break
-                
-        except requests.exceptions.RequestException as e:
-            print(f"❌ API Error: {e}")
-            raise
+            response = requests.get(url, headers=headers, params=params,
+                                    timeout=REQUEST_TIMEOUT, allow_redirects=False)
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
+            if attempt == MAX_RETRIES:
+                raise
+        else:
+            if response.status_code == 200:
+                return response.json()
+            if response.status_code not in (429, 500, 502, 503, 504) or attempt == MAX_RETRIES:
+                raise RuntimeError(f"Harvest returned HTTP {response.status_code}")
+            retry_after = response.headers.get("Retry-After", "")
+            if retry_after.isdigit():
+                delay = max(delay, int(retry_after))
+                if delay > 120:
+                    raise RuntimeError("Harvest retry window exceeds the sync budget")
+        print(f"Transient Harvest failure. Retrying in {delay}s.")
+        time.sleep(delay)
 
-    print(f"✅ Total fetched: {len(all_entries)} entries")
+
+def fetch_time_entries(from_date):
+    """Follow Harvest's cursor links. Never return a partial batch."""
+    headers = get_auth_headers()
+    to_date = datetime.now(ZoneInfo("Africa/Johannesburg")).date().isoformat()
+    params = {"from": from_date, "to": to_date, "per_page": 100}
+    url = HARVEST_API_URL
+    seen = set()
+    expected_count = None
+    all_entries = []
+    ids = set()
+
+    while url:
+        if url in seen or len(seen) >= MAX_PAGES:
+            raise ValueError("Invalid Harvest pagination sequence")
+        seen.add(url)
+        data = fetch_page(url, headers, params)
+        entries = data.get("time_entries")
+        links = data.get("links")
+        if not isinstance(entries, list) or not isinstance(links, dict) or "next" not in links:
+            raise ValueError("Malformed Harvest page")
+        if data.get("total_entries") is not None:
+            count = data["total_entries"]
+            if expected_count is not None and count != expected_count:
+                raise ValueError("Harvest total changed during sync")
+            expected_count = count
+
+        for row in entries:
+            entry_id = row.get("id")
+            hours = row.get("hours")
+            spent = row.get("spent_date")
+            if (type(entry_id) is not int or entry_id <= 0 or entry_id in ids
+                    or type(hours) not in (int, float) or not math.isfinite(hours) or hours < 0
+                    or not isinstance(spent, str) or date.fromisoformat(spent).isoformat() != spent
+                    or not from_date <= spent <= to_date):
+                raise ValueError("Invalid or duplicate Harvest entry")
+            ids.add(entry_id)
+        all_entries.extend(entries)
+        print(f"Page {len(seen)}: fetched {len(entries)} entries")
+        url = links["next"]
+        if url is None:
+            if data.get("next_page") is not None:
+                raise ValueError("Missing Harvest pagination link")
+            break
+        # Only send account credentials back to the exact HTTPS endpoint.
+        if not entries or not isinstance(url, str) or not url.startswith(HARVEST_API_URL + "?"):
+            raise ValueError("Invalid Harvest pagination link")
+        params = None  # The API supplies the complete query, including the cursor.
+        time.sleep(0.5)
+
+    if expected_count is not None and len(all_entries) != expected_count:
+        raise ValueError("Harvest returned an incomplete batch")
     return all_entries
 
 def transform_api_data(entries):
@@ -117,21 +159,18 @@ def transform_api_data(entries):
     # Flatten relevant fields
     rows = []
     for entry in entries:
-        client = entry.get("client", {}).get("name", "")
-        project = entry.get("project", {}).get("name", "")
         task_name = entry.get("task", {}).get("name", "")
-        
-        # Only process Personametry relevant entries if needed filtering
-        # For now, we take everything as per current logic
+        if get_prioritised_persona(normalise_task(task_name)) == "ERROR":
+            raise ValueError("Unmapped Harvest task. Review the ETL mappings before syncing.")
         
         row = {
             "Date": entry["spent_date"],
             "Task": task_name,
             "Hours": entry["hours"],
-            "Notes": entry["notes"],
+            "Notes": clean_notes(entry.get("notes")),
             "Started At": entry.get("started_time", ""),
             "Ended At": entry.get("ended_time", ""),
-            "external_id": str(entry["id"])  # Store Harvest ID for potential debugging
+            "external_id": str(entry["id"])
         }
         rows.append(row)
         
@@ -162,26 +201,10 @@ def transform_api_data(entries):
     df['metaWorkLife'] = df['prioritisedPersona'].apply(get_meta_work_life)
     df['personaTier2'] = df['normalisedTask'].apply(get_persona_tier2)
     
-    # Social context
-    df['socialContext'] = df.apply(
-        lambda row: get_social_context(row['personaTier2'], row['Notes']), axis=1
-    )
-    df['socialEntity'] = df.apply(
-        lambda row: get_social_entity(row['personaTier2'], row['Notes']), axis=1
-    )
-    
     # Me Time breakdown
     df['meTimeBreakdown'] = df.apply(
         lambda row: get_me_time_breakdown(row['personaTier2'], row['normalisedTask']), axis=1
     )
-    
-    # Commute context
-    df['commuteContext'] = df.apply(
-        lambda row: get_commute_context(row['personaTier2'], row['Notes']), axis=1
-    )
-    
-    # Clean notes
-    df['notesClean'] = df['Notes'].apply(clean_notes)
     
     # Handle Start/End times
     df['startedAt'] = df['Started At'].fillna("").astype(str).replace("nan", "")
@@ -207,11 +230,7 @@ def transform_api_data(entries):
         'startedAt': 'startedAt',
         'endedAt': 'endedAt',
         'Notes': 'notes',
-        'notesClean': 'notesClean',
-        'socialContext': 'socialContext',
-        'socialEntity': 'socialEntity',
         'meTimeBreakdown': 'meTimeBreakdown',
-        'commuteContext': 'commuteContext',
         'external_id': 'external_id'
     }
     
@@ -219,21 +238,18 @@ def transform_api_data(entries):
 
 def load_existing_data():
     """Load existing JSON data and determine last sync date."""
-    if not OUTPUT_FILE.exists():
-        print("⚠️ No existing data found. Using default start date.")
-        return [], "2024-01-01"
-        
+    # An incremental fetch cannot reconstruct the historical spreadsheet rows.
     with open(OUTPUT_FILE, 'r') as f:
         data = json.load(f)
-        
-    entries = data.get("entries", [])
-    
-    # Find max date
-    if entries:
-        dates = [e['date'] for e in entries]
-        last_date = max(dates)
-    else:
-        last_date = "2024-01-01"
+
+    entries = data["entries"]
+    metadata = data["metadata"]
+    if not entries or len(entries) != metadata["recordCount"]:
+        raise ValueError("Missing or incomplete Harvest history")
+    dates = [e["date"] for e in entries]
+    last_date = max(dates)
+    if metadata["dateRange"] != {"start": min(dates), "end": last_date}:
+        raise ValueError("Harvest history date range mismatch")
         
     print(f"📂 Loaded {len(entries)} existing entries. Last date: {last_date}")
     return entries, last_date
@@ -333,8 +349,12 @@ def merge_and_deduplicate(existing, new_df):
         else:
             preserved_count += 1
             
-    # 2. Add New Records (All of them - since we skipped their older versions above)
-    final_list.extend(deduped_new_records)
+    # 2. Only now discard the task and notes used to match legacy entries.
+    # Leave unrelated historical rows intact, including their original match keys.
+    final_list.extend(
+        {key: value for key, value in record.items() if key in STORED_API_FIELDS}
+        for record in deduped_new_records
+    )
     
     print(f"\n📊 Hybrid Deduplication Stats:")
     print(f"   - Existing Handled:   {len(existing)}")
@@ -367,20 +387,26 @@ def clean_nans(value):
 def save_data(records):
     """Save records to JSON with updated metadata."""
     if not records:
-        return
-        
-    dates = [r['date'] for r in records if r['date']]
+        raise ValueError("Refusing to replace Harvest history with an empty dataset")
+
+    dates = [r['date'] for r in records]
+    ids = [r['external_id'] for r in records if r.get('external_id')]
+    if len(set(ids)) != len(ids):
+        raise ValueError("Duplicate Harvest IDs in merged history")
+    if any(type(r['hours']) not in (int, float) or not math.isfinite(r['hours'])
+           or r['hours'] < 0 for r in records):
+        raise ValueError("Invalid hours in merged history")
     
     # Sanitize records to remove NaN values (which break JSON)
     clean_records = clean_nans(records)
     
     output = {
         "metadata": {
-            "generatedAt": datetime.now().isoformat(),
+            "generatedAt": datetime.now(timezone.utc).isoformat(),
             "recordCount": len(clean_records),
             "dateRange": {
-                "start": min(dates) if dates else None,
-                "end": max(dates) if dates else None
+                "start": min(dates),
+                "end": max(dates)
             },
             "source": "harvest_api_sync_v2",
             "etlVersion": "harvest_api_sync v1.0",
@@ -389,28 +415,22 @@ def save_data(records):
         "entries": clean_records
     }
     
-    OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
-    # PATH A: Primary Database (Processed Data)
-    with open(OUTPUT_FILE, 'w') as f:
-        json.dump(output, f, indent=2, default=str)
-    print(f"✅ Exported {len(clean_records)} records to {OUTPUT_FILE}")
-
-    # PATH B: Dashboard Public Asset (Dual-Write for Local Dev support)
-    # Allows 'git pull' to update the dev server immediately without ETL steps
-    # Use robust path resolution relative to this script (data/etl/harvest_api_sync.py)
-    # script dir (etl) -> parent (data) -> parent (root) -> dashboard...
-    root_dir = Path(__file__).resolve().parent.parent.parent
-    dashboard_path = root_dir / 'dashboard' / 'public' / 'data' / 'timeentries_harvest.json'
-    
+    # Stage both writes first. Replace the canonical file last so a failed mirror
+    # cannot advance the next sync's watermark. CI commits both in one Git commit.
+    payload = json.dumps(output, indent=2, allow_nan=False)
+    staged = {}
     try:
-        dashboard_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(dashboard_path, 'w') as f:
-            json.dump(output, f, indent=2, default=str)
-        print(f"✅ Synced to Dashboard Public: {dashboard_path}")
-    except Exception as e:
-        print(f"⚠️  Warning: Could not sync to dashboard public folder: {e}")
-        
-    print(f"💾 Saved to {OUTPUT_FILE}")
+        for path in (DASHBOARD_FILE, OUTPUT_FILE):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as temp:
+                staged[path] = Path(temp.name)
+                temp.write(payload)
+        for path, temp_path in staged.items():
+            temp_path.replace(path)
+    finally:
+        for temp_path in staged.values():
+            temp_path.unlink(missing_ok=True)
+    print(f"Saved {len(clean_records)} records to both Harvest snapshots.")
 
 def main():
     try:
@@ -430,6 +450,8 @@ def main():
         new_raw_entries = fetch_time_entries(lookback_date)
         
         if not new_raw_entries:
+            if any(row.get("external_id") and row["date"] >= lookback_date for row in existing_entries):
+                raise ValueError("Empty Harvest response for a known nonempty overlap")
             print("✨ No new data found. Sync complete.")
             return
 
@@ -438,6 +460,9 @@ def main():
         
         # 4. Merge & Deduplicate
         final_records = merge_and_deduplicate(existing_entries, new_df)
+        if (len(final_records) < len(existing_entries)
+                or max(r["date"] for r in final_records) < last_sync_date):
+            raise ValueError("Refusing to shrink or rewind Harvest history")
         
         # 5. Save
         save_data(final_records)
@@ -445,7 +470,7 @@ def main():
         
     except Exception as e:
         print(f"💥 Sync Failed: {e}")
-        exit(1)
+        raise SystemExit(1) from e
 
 if __name__ == "__main__":
     main()

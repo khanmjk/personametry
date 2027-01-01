@@ -21,6 +21,8 @@ import { PERSONA_COLORS, PERSONA_SHORT_NAMES, YEAR_COLORS, STATUS_COLORS } from 
 import {
   loadTimeEntries,
   getAvailableYears,
+  getComparablePreviousYearEntries,
+  filterByPersona,
   filterByYear,
   groupByPersona,
   sumHours,
@@ -102,7 +104,10 @@ const AllTimePage: React.FC = () => {
   const calculateGrowth = () => {
     if (yearlyTotals.length < 2) return { delta: 0, percent: 0 };
     const latest = yearlyTotals[yearlyTotals.length - 1].hours;
-    const previous = yearlyTotals[yearlyTotals.length - 2].hours;
+    const comparable = getComparablePreviousYearEntries(entries, displayedYears[0], displayedYears[1]);
+    const previous = Math.round(sumHours(selectedPersona === 'ALL'
+      ? comparable
+      : filterByPersona(comparable, selectedPersona)));
     const delta = latest - previous;
     const percent = previous > 0 ? Math.round((delta / previous) * 100) : 0;
     return { delta, percent };
@@ -380,7 +385,7 @@ const AllTimePage: React.FC = () => {
             ) : (
               <>
                 <Statistic
-                  title={<Text strong>Latest YoY Change</Text>}
+                  title={<Text strong>Latest YoY Change{displayedYears[0] === currentYear && ' (YTD)'}</Text>}
                   value={growth.delta >= 0 ? `+${formatHours(growth.delta)}` : formatHours(growth.delta)}
                   suffix="hrs"
                   valueStyle={{ 

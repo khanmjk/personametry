@@ -21,6 +21,9 @@ import { useYear } from '@/contexts/YearContext';
 import {
   loadTimeEntries,
   getAvailableYears,
+  getComparablePreviousYearEntries,
+  filterIndividualEntries,
+  sumHours,
   getDataSource,
   calculateIndividualPatterns,
   IndividualAnalysis,
@@ -113,23 +116,9 @@ const IndividualPage: React.FC = () => {
       const percent = prevYear > 0 ? Math.round((delta / prevYear) * 100) : 0;
       return { delta, percent };
     } else {
-      // For specific year, compare to previous year
-      const INDIVIDUAL_PERSONA = 'P2 Individual';
-      const SPIRITUAL_PERSONA = 'P1 Muslim';
-      const SOCIAL_PERSONA = 'P6 Friend Social';
-      
-      const individualEntries = entries.filter(
-        e => e.prioritisedPersona === INDIVIDUAL_PERSONA || 
-             e.prioritisedPersona === SPIRITUAL_PERSONA ||
-             e.prioritisedPersona === SOCIAL_PERSONA
-      );
-      
-      const currentYearHours = individualEntries
-        .filter(e => e.year === selectedYear)
-        .reduce((sum, e) => sum + e.hours, 0);
-      const prevYearHours = individualEntries
-        .filter(e => e.year === selectedYear - 1)
-        .reduce((sum, e) => sum + e.hours, 0);
+      const currentYearHours = analysis.totalHours;
+      const comparable = getComparablePreviousYearEntries(entries, selectedYear, selectedYear - 1);
+      const prevYearHours = sumHours(filterIndividualEntries(comparable));
       
       if (prevYearHours === 0) return { delta: 0, percent: 0 };
       const delta = currentYearHours - prevYearHours;
@@ -310,7 +299,7 @@ const IndividualPage: React.FC = () => {
           <Col xs={24} sm={12} md={6}>
             <ProCard style={CARD_STYLE}>
               <Statistic
-                title={<Text strong>YoY Trend</Text>}
+                title={<Text strong>YoY Trend{selectedYear === new Date().getFullYear() && ' (YTD)'}</Text>}
                 value={yoyTrend.delta >= 0 ? `+${formatHours(yoyTrend.delta)}` : formatHours(yoyTrend.delta)}
                 suffix="hrs"
                 valueStyle={{ 

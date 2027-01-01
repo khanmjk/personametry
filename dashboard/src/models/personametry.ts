@@ -62,7 +62,7 @@ export interface TimeEntry {
   monthNum: number;
   weekNum: number;
   typeOfDay: 'Weekday' | 'Weekend';
-  task: string;
+  task?: string; // Legacy imports only. Omitted from Pages.
   normalisedTask: string;
   metaWorkLife: MetaWorkLife;
   prioritisedPersona: string;

@@ -108,14 +108,13 @@ const MachineLearningPage: React.FC = () => {
   // Removed old runOptimization function
 
   if (error) return <PageContainer><Alert type="error" message={error} /></PageContainer>;
-  if (error) return <PageContainer><Alert type="error" message={error} /></PageContainer>;
   
   if (loading && !result) return (
       <PageContainer>
           <div style={{ textAlign: 'center', padding: '50px 0' }}>
               <Spin size="large" tip="Initializing Personametry Engine..." />
               <div style={{ marginTop: 16, color: '#888' }}>
-                  Analyzing 10 years of history...
+                  Analysing your time history...
               </div>
           </div>
       </PageContainer>
@@ -126,19 +125,19 @@ const MachineLearningPage: React.FC = () => {
   // Helper for safe access
   const getBaseline = (key: string): number => {
       const f = result.forecasts[key];
-      return f ? f.forecast.reduce((a, b) => a + b, 0) / 12 : 0; // Forecasting 2026
+      return f ? f.forecast.reduce((a, b) => a + b, 0) / 12 : 0;
   };
   
   const getBaselineHistory = (key: string): number => {
       return baselines?.historyBaselineAverage[key] || 0;
   };
 
-  const get2025Actual = (key: string): number => {
+  const getPreviousActual = (key: string): number => {
       return baselines?.history2025Actual[key] || 0;
   };
 
   // Dynamic year labels (currYear used for Forecast/Optimized labels)
-  const prevYear = baselines?.previousYear || 2025;
+  const prevYear = baselines?.previousYear ?? new Date().getFullYear() - 1;
   const currYear = baselines?.currentYear || new Date().getFullYear();
   const isSabbatical = baselines?.isSabbaticalYear || false;
 
@@ -147,32 +146,32 @@ const MachineLearningPage: React.FC = () => {
   const sabbaticalLabel = `${prevYear} (Sabbatical)`;
   const rawData = [
       { name: 'Work', type: 'Baseline (2021-24)', value: getBaselineHistory('P3 Professional') },
-      ...(isSabbatical ? [{ name: 'Work', type: sabbaticalLabel, value: get2025Actual('P3 Professional') }] : []),
+      ...(isSabbatical ? [{ name: 'Work', type: sabbaticalLabel, value: getPreviousActual('P3 Professional') }] : []),
       { name: 'Work', type: `${currYear} Forecast`, value: getBaseline('P3 Professional') },
       { name: 'Work', type: `${currYear} Optimized`, value: result.optimizedProfile.work },
       
       { name: 'Sleep', type: 'Baseline (2021-24)', value: getBaselineHistory('P0 Life Constraints (Sleep)') },
-      ...(isSabbatical ? [{ name: 'Sleep', type: sabbaticalLabel, value: get2025Actual('P0 Life Constraints (Sleep)') }] : []),
+      ...(isSabbatical ? [{ name: 'Sleep', type: sabbaticalLabel, value: getPreviousActual('P0 Life Constraints (Sleep)') }] : []),
       { name: 'Sleep', type: `${currYear} Forecast`, value: getBaseline('P0 Life Constraints (Sleep)') },
       { name: 'Sleep', type: `${currYear} Optimized`, value: result.optimizedProfile.sleep },
       
       { name: 'Family', type: 'Baseline (2021-24)', value: getBaselineHistory('P5 Family') },
-      ...(isSabbatical ? [{ name: 'Family', type: sabbaticalLabel, value: get2025Actual('P5 Family') }] : []),
+      ...(isSabbatical ? [{ name: 'Family', type: sabbaticalLabel, value: getPreviousActual('P5 Family') }] : []),
       { name: 'Family', type: `${currYear} Forecast`, value: getBaseline('P5 Family') },
       { name: 'Family', type: `${currYear} Optimized`, value: result.optimizedProfile.family },
       
       { name: 'Husband', type: 'Baseline (2021-24)', value: getBaselineHistory('P4 Husband') },
-      ...(isSabbatical ? [{ name: 'Husband', type: sabbaticalLabel, value: get2025Actual('P4 Husband') }] : []),
+      ...(isSabbatical ? [{ name: 'Husband', type: sabbaticalLabel, value: getPreviousActual('P4 Husband') }] : []),
       { name: 'Husband', type: `${currYear} Forecast`, value: getBaseline('P4 Husband') },
       { name: 'Husband', type: `${currYear} Optimized`, value: result.optimizedProfile.husband },
 
       { name: 'Health', type: 'Baseline (2021-24)', value: getBaselineHistory('P2 Individual') },
-      ...(isSabbatical ? [{ name: 'Health', type: sabbaticalLabel, value: get2025Actual('P2 Individual') }] : []),
+      ...(isSabbatical ? [{ name: 'Health', type: sabbaticalLabel, value: getPreviousActual('P2 Individual') }] : []),
       { name: 'Health', type: `${currYear} Forecast`, value: getBaseline('P2 Individual') },
       { name: 'Health', type: `${currYear} Optimized`, value: result.optimizedProfile.individual },
 
       { name: 'Spiritual', type: 'Baseline (2021-24)', value: getBaselineHistory('P1 Muslim') },
-      ...(isSabbatical ? [{ name: 'Spiritual', type: sabbaticalLabel, value: get2025Actual('P1 Muslim') }] : []),
+      ...(isSabbatical ? [{ name: 'Spiritual', type: sabbaticalLabel, value: getPreviousActual('P1 Muslim') }] : []),
       { name: 'Spiritual', type: `${currYear} Forecast`, value: getBaseline('P1 Muslim') },
       { name: 'Spiritual', type: `${currYear} Optimized`, value: result.optimizedProfile.spiritual },
   ];
@@ -193,7 +192,7 @@ const MachineLearningPage: React.FC = () => {
                    <Col flex="auto">
                        <Title level={4}><RobotOutlined style={{ color: '#1890ff' }} /> The Personametry Automator</Title>
                        <Paragraph type="secondary">
-                           This engine uses 10 years of your data to perform 3 tasks:
+                           This engine uses your time history to perform three tasks.
                        </Paragraph>
                        <Collapse ghost>
                            <Panel header="How it works (Click to expand)" key="1">
