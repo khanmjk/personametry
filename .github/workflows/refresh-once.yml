@@ -1,4 +1,4 @@
-name: Resolve updated lock
+name: Check remaining framework pins
 on:
   push:
     branches: [codex/personametry-maintenance]
@@ -19,7 +19,7 @@ jobs:
       - name: Update only the dashboard lock within declared ranges without running package scripts
         working-directory: dashboard
         run: |
-          npm update --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm audit fix --package-lock-only --ignore-scripts --json >/tmp/fix.json || test "$?" = 1
           npm ci --ignore-scripts --no-audit
           for scope in all prod; do
