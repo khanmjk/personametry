@@ -1,0 +1,49 @@
+name: Verify dependency refresh
+on:
+  push:
+    branches: [codex/personametry-maintenance]
+    paths: ['.github/workflows/refresh-once.yml']
+permissions:
+  contents: read
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - name: Establish baseline and resolve compatible patches
+        run: |
+          npm audit --omit=dev --json > /tmp/before.json || test "$?" = 1
+          node -p "require('/tmp/before.json').metadata.vulnerabilities"
+          npm uninstall --ignore-scripts --package-lock-only --no-audit --no-fund umi-serve @ant-design/pro-cli gh-pages
+          npm pkg delete scripts.i18n-remove scripts.gh-pages scripts.deploy
+          npm pkg set scripts.serve='npm run preview'
+          npm audit fix --package-lock-only --ignore-scripts --json > /tmp/fix.json || test "$?" = 1
+          npm ci --ignore-scripts --no-audit
+          for scope in all prod; do
+            options=""
+            if [ "$scope" = prod ]; then options="--omit=dev"; fi
+            npm audit $options --json > "/tmp/$scope.json" || test "$?" = 1
+            node -p "require('/tmp/$scope.json').metadata.vulnerabilities"
+          done
+          node -e "const v=require('/tmp/prod.json').vulnerabilities; for (let [k,r] of Object.entries(v)) console.log(k,r.severity,r.fixAvailable)"
+          git diff --stat
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: resolved-manifests
+          path: |
+            dashboard/package-lock.json
+            dashboard/package.json
+          retention-days: 1
+      - run: npm rebuild && npm run build
+        env:
+          HUSKY: 0
+          PUBLIC_PATH: /
