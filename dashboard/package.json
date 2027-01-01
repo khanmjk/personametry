@@ -57,7 +57,7 @@
     "cross-env": "^10.0.0",
     "express": "^5.2.0",
     "husky": "^9.1.7",
-    "jest": "^30.0.4",
+    "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.0.5",
     "lint-staged": "^16.1.2",
     "playwright": "^1.57.0",
@@ -113,10 +113,11 @@
     "react-router@6.3.0": "^6.30.3",
     "react-router-dom@6.3.0": "^6.30.3",
     "query-string": {
-      "decode-uri-component": "^0.4.1"
+      "decode-uri-component": "^0.5.1"
     },
     "@esbuild-kit/core-utils": {
       "esbuild": "^0.25.12"
-    }
+    },
+    "parse5@7": "^8.1.1"
   }
 }
