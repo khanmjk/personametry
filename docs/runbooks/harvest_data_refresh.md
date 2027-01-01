@@ -1,81 +1,19 @@
-# Harvest Data Refresh Runbook
+# Harvest refresh
 
-## Automated Workflow (GitHub Actions)
+The scheduled [Harvest API Sync](https://github.com/khanmjk/personametry/actions/workflows/harvest_sync.yml) starts at 07:00 UTC (09:00 Johannesburg) on main. GitHub can delay scheduled jobs. The workflow uses repository secrets HARVEST_ACCOUNT_ID and HARVEST_ACCESS_TOKEN. The browser never connects to Harvest.
 
-```
-User exports Harvest → Replace seedfiles/harvest_time_report.xlsx → git push → GitHub Action → Deploy
-```
+1. The runner installs pinned ETL dependencies on Python 3.13 and runs the ETL tests.
+2. It reads the last saved date, backs up seven days and fetches through today in Johannesburg. It follows Harvest v2 pagination links on the expected endpoint and retries timeouts, connection failures, rate limiting and selected server errors within limits.
+3. It replaces matching IDs, preserves historical rows outside the batch and reconciles legacy overlap before discarding unnecessary free text on new records. It refuses empty overlap with known entries, missing pages, inconsistent totals where provided, duplicate IDs, invalid hours, shrinking history or a backwards date.
+4. It stages both snapshots, validates that they match and projects the public fields. Only these two validated snapshots are committed together. A successful workflow completion triggers [Build and Deploy](https://github.com/khanmjk/personametry/actions/workflows/deploy.yml). Its normal push trigger is suppressed for the bot commit.
+5. Verify the new [release](https://personametry.com/release.json), dashboard refresh time and last recorded date. The live data must be no older than two calendar days and cannot be from the future. A valid timer can have zero hours.
 
----
+## Rerun
 
-## Step-by-Step
+Use **Run workflow** on main only after resolving the cause. Confirm no concurrent sync. Inspect counts, last date, any overwritten records and the downstream deployment. A push of application code to main rehearses the API call against a disposable copy and discards the result. Only the sync workflow advances the stored data.
 
-### 1. Export from Harvest
+## Exceptions
 
-1. Log into [Harvest](https://harvestapp.com)
-2. Navigate to: **Reports → Time → Detailed Report**
-3. Set date range: `2015-07-06` to `TODAY`
-4. Export as **XLSX** (`harvest_time_report.xlsx`)
+An incremental sync cannot reconcile deletions or arbitrary corrections outside the overlap. Reconcile closed months against a private Harvest report. Review missing IDs and monthly totals before changing the history. Treat the legacy workbook importer as an offline migration tool. Do not commit a new workbook, overwrite either snapshot from an older checkout, or deploy a raw local build. A basic Umi build copies the unprojected files to dist. Only the validated, projected Pages artifact may be published.
 
-### 2. Replace Seed File
-
-```bash
-cp ~/Downloads/harvest_time_report.xlsx seedfiles/harvest_time_report.xlsx
-```
-
-### 3. Commit & Push
-
-```bash
-git add seedfiles/harvest_time_report.xlsx
-git commit -m "data: Refresh Harvest data through $(date +%Y-%m-%d)"
-git push origin main
-```
-
-### 4. GitHub Action Runs Automatically
-
-- Detects change to `seedfiles/harvest_time_report.xlsx`
-- Runs Python ETL → Generates `timeentries_harvest.json`
-- Builds dashboard
-- Deploys to https://personametry.com
-
----
-
-## Manual Local Testing
-
-```bash
-# 1. Run ETL locally
-cd data/etl
-source venv/bin/activate  # Use existing venv
-python harvest_to_json.py
-
-# 2. Copy to dashboard public folder
-cp ../processed/timeentries_harvest.json ../../dashboard/public/data/
-
-# 3. Start dashboard
-cd ../../dashboard
-npm run start:dev
-
-# 4. Verify at http://localhost:8000
-```
-
----
-
-## Troubleshooting
-
-| Issue                    | Solution                                   |
-| ------------------------ | ------------------------------------------ |
-| GitHub Action fails      | Check workflow logs in GitHub Actions tab  |
-| ETL error: unmapped task | Add mapping to `harvest_to_json.py`        |
-| Missing Python deps      | `pip install -r data/etl/requirements.txt` |
-| Local venv not found     | `python3 -m venv data/etl/venv`            |
-
----
-
-## File Locations
-
-| File                                      | Purpose                        |
-| ----------------------------------------- | ------------------------------ |
-| `seedfiles/harvest_time_report.xlsx`      | Raw Harvest export (canonical) |
-| `data/etl/harvest_to_json.py`             | ETL script                     |
-| `data/processed/timeentries_harvest.json` | Transformed JSON               |
-| `.github/workflows/deploy.yml`            | CI/CD workflow                 |
+See [incident response](incident-response.md) for recovery. [Harvest pagination reference](https://help.getharvest.com/api-v2/introduction/overview/pagination/)

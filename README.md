@@ -49,11 +49,9 @@ Insights into professional habits.
 
 ### Data Pipeline (ETL)
 
-- **Language**: Python 3.x
-- **Source**: Harvest Time Tracking (via API/XLSX)
-- **Process**:
-  1.  `harvest_to_json.py`: Normalizes raw entries, maps tasks to "Personas" (P1, P2, P3), and applies social context heuristics.
-  2.  JSON bundles (`timeentries.json`) serve as the static database for the frontend.
+The [daily sync](docs/runbooks/harvest_data_refresh.md) imports Harvest v2 data using Python 3.13. The legacy workbook importer is for offline reconciliation only. The production workflow validates both snapshots, exports the fields the UI needs, builds optional blog cards and tests the resulting site before publishing. Keep unprojected local builds private.
+
+See [operations and recovery](docs/runbooks/incident-response.md) for deployment checks and weekly dependency reports.
 
 ---
 
@@ -61,8 +59,8 @@ Insights into professional habits.
 
 ### Prerequisites
 
-- Node.js >= 20.0.0
-- Python 3.x (for data refresh)
+- Node.js 24 (see dashboard/.nvmrc)
+- Python 3.13 (for data refresh)
 
 ### Installation
 
@@ -77,7 +75,7 @@ Insights into professional habits.
 
     ```bash
     cd dashboard
-    npm install
+    npm ci
     ```
 
 3.  **Run Development Server**

@@ -126,13 +126,14 @@ def write_feed(destination):
         print("::warning title=About page blog unavailable::No valid Personametry posts. "
               f"Check {BLOG}/feeds/posts/default/-/personametry?alt=json and the label, "
               "then rerun the build. Publishing an empty article list.")
-    print(f"Validated {len(posts)} article cards for About")
     result = {"feed": {"entry": posts, "openSearch$totalResults": {"$t": str(len(posts))}}}
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(json.dumps(result) + "\n", encoding="utf-8")
+    return len(posts)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
-    write_feed(parser.parse_args().destination)
+    count = write_feed(parser.parse_args().destination)
+    print(f"Validated article cards for About — {count}")
