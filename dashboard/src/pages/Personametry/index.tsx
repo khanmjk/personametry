@@ -383,7 +383,7 @@ const PersonametryDashboard: React.FC = () => {
                 </Text>
             }
             extra={<Text strong>{formatHours(pulseAvg)}h / {pulseGranularity} avg</Text>}
-            bodyStyle={{ padding: '16px 24px 8px' }}
+            styles={{ body: { padding: '16px 24px 8px' } }}
           >
             <Column
               data={pulseData}
@@ -666,7 +666,7 @@ const PersonametryDashboard: React.FC = () => {
                 </span>
               }
               style={{ ...CARD_STYLE, height: 380 }}
-              bodyStyle={{ overflow: 'auto' }}
+              styles={{ body: { overflow: 'auto' } }}
             >
               <Row gutter={[12, 12]}>
                 {yoyComparison.map((item) => (

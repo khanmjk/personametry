@@ -322,7 +322,7 @@ const AnomalyDetectionPage: React.FC = () => {
                 }
 
                 // Date Range Filter (from 'date' column with valueType: dateRange)
-                if (params.date) {
+                if (Array.isArray(params.date) && params.date.length === 2) {
                     const [start, end] = params.date;
                     const startUnix = dayjs(start).startOf('day').unix();
                     const endUnix = dayjs(end).endOf('day').unix();
