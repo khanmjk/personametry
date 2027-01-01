@@ -41,7 +41,7 @@ async function main() {
         await main.locator('canvas').first().waitFor({ state: 'visible' });
         const toggle = main.getByRole('switch').first();
         await toggle.click();
-        await main.getByText('Sleep', { exact: true }).first().waitFor();
+        await main.getByText('(incl. sleep)', { exact: true }).first().waitFor();
         await toggle.click();
       }
       assert(!/\b(?:NaN|Infinity)\b|Unable to Load Data|Data Loading Error/.test(await main.innerText()), path);

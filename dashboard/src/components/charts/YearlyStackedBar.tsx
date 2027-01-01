@@ -100,7 +100,7 @@ const YearlyStackedBar: React.FC<YearlyStackedBarProps> = ({
       position: isStacked ? 'right' : 'top-left' as const,
     },
     label: {
-      position: isStacked ? 'middle' : 'top' as const,
+      position: isStacked ? 'inside' : 'top' as const,
       style: {
         fill: isStacked ? '#fff' : '#666',
         fontSize: 10,
@@ -109,7 +109,7 @@ const YearlyStackedBar: React.FC<YearlyStackedBarProps> = ({
       layout: [
           { type: 'hide-overlap' }
       ],
-      formatter: (datum: { hours: number }) => {
+      text: (datum: { hours: number }) => {
         // Only show label if bar is significant enough
         const threshold = isStacked ? 500 : 200;
         return datum.hours > threshold ? `${(datum.hours / 1000).toFixed(1)}k` : '';
@@ -123,10 +123,11 @@ const YearlyStackedBar: React.FC<YearlyStackedBarProps> = ({
       title: { text: isStacked ? 'Total Hours' : 'Hours Logged' },
     },
     tooltip: {
-      formatter: (datum: { year: string; persona: string; hours: number }) => ({
+      title: false,
+      items: [(datum: { year: string; persona: string; hours: number }) => ({
         name: isStacked ? datum.persona : datum.year,
         value: `${datum.hours.toLocaleString()} hrs`,
-      }),
+      })],
     },
     interactions: [{ type: 'element-highlight-by-color' }],
   };

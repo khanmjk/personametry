@@ -208,9 +208,9 @@ const PersonaDetailCharts: React.FC<PersonaDetailChartsProps> = ({
                 yField="hours"
                 height={300}
                 label={{
-                    position: 'middle',
+                    position: 'inside',
                     style: { fill: '#fff', fontSize: 12, fontWeight: 600 },
-                    content: (d: any) => formatHours(d.hours)
+                    text: (d: { hours: number }) => formatHours(d.hours)
                 }}
                 legend={false} // No legend needed, label is x-axis
              />

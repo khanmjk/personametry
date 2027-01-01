@@ -15,7 +15,7 @@ const LateNightChart: React.FC<LateNightChartProps> = ({ data, height = 300 }) =
     yField: 'count',
     color: PERSONA_COLORS['P3 Professional'],
     label: {
-      position: 'middle' as const,
+      position: 'inside' as const,
       style: {
         fill: '#FFFFFF',
         opacity: 0.6,

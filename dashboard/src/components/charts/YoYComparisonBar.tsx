@@ -28,7 +28,7 @@ const YoYComparisonBar: React.FC<YoYComparisonBarProps> = ({
   // Transform data for diverging column chart
   const chartData = data.map((item) => ({
     persona: PERSONA_SHORT_NAMES[item.persona] || item.persona,
-    delta: Math.round(item.deltaHours),
+    delta: Number(item.deltaHours.toFixed(1)),
     percentChange: item.percentageChange,
     type: item.deltaHours >= 0 ? 'Gain' : 'Loss',
     colorVal: item.deltaHours >= 0 ? '#52c41a' : '#ff4d4f',
@@ -59,8 +59,8 @@ const YoYComparisonBar: React.FC<YoYComparisonBarProps> = ({
     },
     legend: false,
     label: {
-      position: 'middle' as const, // Safer position
-      content: (datum: { delta: number; percentChange: number }) => {
+      position: 'inside' as const,
+      text: (datum: { delta: number; percentChange: number }) => {
         const sign = datum.delta >= 0 ? '+' : '';
         return `${sign}${datum.delta}h`;
       },
@@ -79,10 +79,11 @@ const YoYComparisonBar: React.FC<YoYComparisonBarProps> = ({
       title: { text: 'Hours Change' },
     },
     tooltip: {
-      formatter: (datum: { persona: string; delta: number; percentChange: number }) => ({
+      title: false,
+      items: [(datum: { persona: string; delta: number; percentChange: number }) => ({
         name: datum.persona,
         value: `${datum.delta >= 0 ? '+' : ''}${datum.delta} hours (${datum.percentChange}%)`,
-      }),
+      })],
     },
   };
 

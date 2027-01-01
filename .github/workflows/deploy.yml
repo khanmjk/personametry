@@ -62,6 +62,7 @@ jobs:
           npm run tsc
           npm test -- --ci --runInBand --silent
           npm run build
+          node tests/bundle.cjs
       - name: Prepare and validate the only publishable directory
         run: |
           python scripts/site_data.py dashboard/dist --fresh
