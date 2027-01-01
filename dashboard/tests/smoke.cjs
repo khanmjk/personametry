@@ -36,7 +36,13 @@ async function main() {
     for (const [path, marker] of Object.entries(views)) {
       if (path !== 'dashboard') await page.goto(new URL('#/' + path, base).href);
       const main = page.locator('main');
-      await main.getByText(marker, { exact: false }).first().waitFor({ timeout: 30000 });
+      try {
+        await main.getByText(marker, { exact: path === 'machine-learning' })
+          .filter({ visible: true }).first().waitFor({ timeout: 30000 });
+      } catch (e) {
+        console.error('Route', path, 'page errors', errors, 'alerts', await main.getByRole('alert').count());
+        throw e;
+      }
       if (path === 'dashboard') {
         await main.locator('canvas').first().waitFor({ state: 'visible' });
         const toggle = main.getByRole('switch').first();

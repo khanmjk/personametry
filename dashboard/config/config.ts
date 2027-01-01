@@ -23,6 +23,8 @@ export default defineConfig({
    * @doc https://umijs.org/docs/api/config#hash
    */
   hash: true,
+  // CI inspects the dependency names and removes maps before upload.
+  ...(process.env.CI ? { devtool: 'source-map' as const } : {}),
   history: {
     type: 'hash',
   },

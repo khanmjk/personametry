@@ -25,7 +25,7 @@ jobs:
         with:
           node-version-file: dashboard/.nvmrc
           package-manager-cache: false
-      - name: Compare release ages and direct versions with January baseline
+      - name: Measure release age and version gaps against January baseline
         run: |
           python scripts/dependency_report.py --baseline 83d64f5c278c99a2d6541538ea409b3814a0c2af --json inventory.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Compare npm audits on the same runner and report transitive drift
