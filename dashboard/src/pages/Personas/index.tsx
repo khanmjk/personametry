@@ -21,6 +21,7 @@ import { useYear } from '@/contexts/YearContext';
 import {
   loadTimeEntries,
   getAvailableYears,
+  getComparablePreviousYearEntries,
   groupByPersona,
   filterByYear,
   filterByPersona,
@@ -85,7 +86,7 @@ const PersonasPage: React.FC = () => {
   let deltaPercent = 0;
   
   if (!isAllTime && typeof selectedYear === 'number') {
-    const prevYearEntries = filterByYear(entries, selectedYear - 1);
+    const prevYearEntries = getComparablePreviousYearEntries(entries, selectedYear, selectedYear - 1);
     const prevSummaries = groupByPersona(prevYearEntries);
     prevPersonaHours = prevSummaries.find(p => p.persona === selectedPersona)?.totalHours || 0;
     deltaHours = currentPersonaHours - prevPersonaHours;
@@ -215,7 +216,7 @@ const PersonasPage: React.FC = () => {
                 <>
                   <Col span={8}>
                     <Statistic
-                      title={`vs ${(selectedYear as number) - 1}`}
+                      title={`vs ${(selectedYear as number) - 1}${selectedYear === new Date().getFullYear() ? ' YTD' : ''}`}
                       value={deltaHours >= 0 ? `+${formatHours(deltaHours)}` : formatHours(deltaHours)}
                       suffix="hrs"
                       valueStyle={{ color: deltaHours >= 0 ? '#52c41a' : '#ff4d4f' }}

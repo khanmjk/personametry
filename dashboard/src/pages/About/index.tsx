@@ -6,7 +6,6 @@ import {
   Button,
   Card,
   Col,
-  Empty,
   Row,
   Space,
   Tag,
@@ -124,7 +123,6 @@ const BlogCard: React.FC<{ post: BlogPost }> = ({ post }) => (
 const AboutPage: React.FC = () => {
   const [posts, setPosts] = useState<BlogPost[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   const personaTags = useMemo(
     () =>
@@ -144,10 +142,8 @@ const AboutPage: React.FC = () => {
         if (active) {
           setPosts(data);
         }
-      } catch (err) {
-        if (active) {
-          setError(err instanceof Error ? err.message : 'Failed to load posts.');
-        }
+      } catch {
+        if (active) setPosts([]);
       } finally {
         if (active) {
           setLoading(false);
@@ -284,31 +280,20 @@ const AboutPage: React.FC = () => {
               </Row>
             )}
 
-            {!loading && error && (
+            {!loading && posts.length === 0 && (
               <Alert
-                type="warning"
-                message="Blog posts unavailable"
+                type="info"
+                message="Articles are available on the blog"
                 description={
-                  <>
-                    <div>{error}</div>
-                    <div>
-                      You can still browse the posts directly at{' '}
-                      <a href={BLOG_LABEL_URL} target="_blank" rel="noreferrer">
-                        the Personametry blog label
-                      </a>
-                      .
-                    </div>
-                  </>
+                  <a href={BLOG_LABEL_URL} target="_blank" rel="noreferrer">
+                    Browse all Personametry posts →
+                  </a>
                 }
                 showIcon
               />
             )}
 
-            {!loading && !error && posts.length === 0 && (
-              <Empty description="No Personametry posts found yet." />
-            )}
-
-            {!loading && !error && posts.length > 0 && (
+            {!loading && posts.length > 0 && (
               <Row gutter={[16, 16]}>
                 {posts.map((post) => (
                   <Col key={post.id} xs={24} md={12} lg={8}>

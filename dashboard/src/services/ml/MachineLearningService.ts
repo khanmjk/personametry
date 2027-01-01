@@ -102,7 +102,7 @@ export class MachineLearningService {
       const isSabbaticalYear = p3ActualPrevYear < 120;
       
       if (isSabbaticalYear) {
-          console.log(`[ML] Sabbatical detected: 2025 work avg was ${p3ActualPrevYear.toFixed(0)}h/mo (< 120h threshold)`);
+          console.log(`[ML] Sabbatical detected: ${previousYear} work avg was ${p3ActualPrevYear.toFixed(0)}h/mo (< 120h threshold)`);
           relevantPersonas.forEach(persona => {
               const fourYearAvg = historyBaselineAverage[persona] || 0;
               if (forecasts[persona]) {
@@ -195,7 +195,7 @@ export class MachineLearningService {
       const isSabbaticalYear = p3ActualPrevYear < 120;
       
       if (isSabbaticalYear) {
-          console.log(`[ML] Sabbatical detected: 2025 work avg was ${p3ActualPrevYear.toFixed(0)}h/mo (< 120h threshold)`);
+          console.log(`[ML] Sabbatical detected: ${previousYear} work avg was ${p3ActualPrevYear.toFixed(0)}h/mo (< 120h threshold)`);
           
           // Override ALL persona forecasts with 4-year baseline averages
           relevantPersonas.forEach(persona => {

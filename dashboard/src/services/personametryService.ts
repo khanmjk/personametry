@@ -13,7 +13,7 @@ import type {
   WeeklyTrend,
   PeriodSummary,
 } from '@/models/personametry';
-import { MetaWorkLife, PERSONA_COLORS, PERSONA_SHORT_NAMES } from '@/models/personametry';
+import { MetaWorkLife, META_WORK_LIFE_COLORS, PERSONA_COLORS, PERSONA_SHORT_NAMES } from '@/models/personametry';
 import dayjs from 'dayjs';
 import weekOfYear from 'dayjs/plugin/weekOfYear';
 import isoWeek from 'dayjs/plugin/isoWeek';
@@ -336,18 +336,13 @@ export function groupEntriesByPeriod(
 }
 
 /**
- * Get entries for the last N days (relative to today or last entry date)
+ * Get entries for the last N calendar days, including today.
  */
 export function getLastNDays(entries: TimeEntry[], days: number = 30): TimeEntry[] {
-  if (entries.length === 0) return [];
-  
-  // Determine reference date: Use today, but fallback to last entry if data is historical
-  // Actuallly, "Overvew" usually implies "Current context".
-  // Let's use Real Today.
+  if (entries.length === 0 || days <= 0) return [];
   const today = dayjs();
-  const cutoff = today.subtract(days, 'day').format('YYYY-MM-DD');
-  
-  return entries.filter(e => e.date >= cutoff);
+  const cutoff = today.subtract(days - 1, 'day').format('YYYY-MM-DD');
+  return filterByDateRange(entries, cutoff, today.format('YYYY-MM-DD'));
 }
 
 /**
@@ -407,14 +402,11 @@ export function getComparablePreviousYearEntries(
   // If the selected year is the actual current year, we want a YTD comparison
   if (currentYear === actualCurrentYear) {
     const currentEntries = filterByYear(entries, currentYear);
-    if (currentEntries.length > 0) {
-      // Find the latest date in the current year's data
-      const maxDateStr = currentEntries.reduce((max, e) => e.date > max ? e.date : max, `${currentYear}-01-01`);
-      const maxMonthDay = maxDateStr.substring(5); // e.g. "04-26"
-      
-      // Filter previous year's entries up to that same month and day
-      return previousEntries.filter(e => e.date.substring(5) <= maxMonthDay);
-    }
+    if (currentEntries.length === 0) return [];
+    // Use the last synced date across ALL personas, even when filtering a single one.
+    const maxDateStr = currentEntries.reduce((max, e) => e.date > max ? e.date : max, `${currentYear}-01-01`);
+    const maxMonthDay = maxDateStr.substring(5);
+    return previousEntries.filter(e => e.date.substring(5) <= maxMonthDay);
   }
   
   return previousEntries;
@@ -450,6 +442,34 @@ export function calculateYoYComparison(
       percentageChange: Math.round(percentChange * 10) / 10,
     };
   });
+}
+
+/**
+ * Keep fractional hours for pie geometry. Assign leftover percentage points
+ * to the largest remainders so a non-empty legend always totals 100%.
+ */
+export function getWorkLifeBreakdown(entries: TimeEntry[], includeSleep: boolean) {
+  const categories = [MetaWorkLife.WORK, MetaWorkLife.LIFE];
+  if (includeSleep) categories.push(MetaWorkLife.SLEEP_LIFE);
+  const slices = categories.map(category => ({
+    type: category === MetaWorkLife.SLEEP_LIFE ? 'Sleep' : category,
+    value: sumHours(filterByMetaWorkLife(entries, category)),
+    color: META_WORK_LIFE_COLORS[category],
+    percentage: 0,
+  }));
+  const total = slices.reduce((sum, slice) => sum + slice.value, 0);
+  if (total <= 0) return slices;
+
+  let remaining = 100;
+  const fractions = slices.map(slice => {
+    const exact = (slice.value / total) * 100;
+    slice.percentage = Math.floor(exact);
+    remaining -= slice.percentage;
+    return { slice, remainder: exact - slice.percentage };
+  });
+  fractions.sort((a, b) => b.remainder - a.remainder);
+  for (const { slice } of fractions.slice(0, remaining)) slice.percentage++;
+  return slices;
 }
 
 /**
@@ -644,12 +664,14 @@ export function calculateWorkPatterns(entries: TimeEntry[], year?: number): Work
   const lateByDay = new Map<string, number>();
   const lateByWeek = new Map<string, { week: number; count: number }>(); // Key: Year-Week
 
+  // ISO week 1 can begin in December, and the last week can end in January.
+  const isoWeekKey = (day: typeof dailyData[number]) => `${dayjs(day.date).isoWeekYear()}-${day.weekNum}`;
   for (const day of lateDays) {
     // Day of Week
     lateByDay.set(day.dayOfWeek, (lateByDay.get(day.dayOfWeek) || 0) + 1);
 
     // Week Number (Accumulate count per week)
-    const weekKey = `${day.year}-${day.weekNum}`;
+    const weekKey = isoWeekKey(day);
     const existingWeek = lateByWeek.get(weekKey) || { week: day.weekNum, count: 0 };
     existingWeek.count++;
     lateByWeek.set(weekKey, existingWeek);
@@ -745,7 +767,7 @@ export function calculateWorkPatterns(entries: TimeEntry[], year?: number): Work
 
   // 6. Calculate Averages (Weekly / Monthly)
   // Based on ACTIVE periods (weeks/months with at least one entry) to match Daily avg logic
-  const activeWeeks = new Set(p3Entries.map(e => `${e.year}-${e.weekNum}`)).size;
+  const activeWeeks = new Set(dailyData.map(isoWeekKey)).size;
   const activeMonths = new Set(p3Entries.map(e => `${e.year}-${e.monthNum}`)).size;
   
   const totalHours = sumHours(p3Entries);
@@ -903,25 +925,20 @@ const ACTIVITY_COLORS: Record<string, string> = {
   'Social': '#eb2f96',
 };
 
-/**
- * Calculate Individual persona patterns and self-care metrics
- * Includes P2 Individual + P1 Muslim (Spiritual) entries
- */
+export function filterIndividualEntries(entries: TimeEntry[]): TimeEntry[] {
+  return entries.filter(e =>
+    e.prioritisedPersona === 'P2 Individual' ||
+    e.prioritisedPersona === 'P1 Muslim' ||
+    e.prioritisedPersona === 'P6 Friend Social'
+  );
+}
+
+/** Calculate Individual persona patterns and self-care metrics. */
 export function calculateIndividualPatterns(
   entries: TimeEntry[],
   year?: number
 ): IndividualAnalysis {
-  // Filter for Individual persona (P2) + Spiritual (P1 Muslim)
-  // Filter for Individual persona (P2) + Spiritual (P1 Muslim) + Social (P4)
-  const INDIVIDUAL_PERSONA = 'P2 Individual';
-  const SPIRITUAL_PERSONA = 'P1 Muslim';
-  const SOCIAL_PERSONA = 'P6 Friend Social';
-  
-  let individualEntries = entries.filter(
-    e => e.prioritisedPersona === INDIVIDUAL_PERSONA || 
-         e.prioritisedPersona === SPIRITUAL_PERSONA ||
-         e.prioritisedPersona === SOCIAL_PERSONA
-  );
+  let individualEntries = filterIndividualEntries(entries);
   
   if (year) {
     individualEntries = filterByYear(individualEntries, year);

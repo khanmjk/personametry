@@ -3,17 +3,9 @@
  * @description Dashboard routes for personal telemetry visualization
  */
 export default [
-  {
-    path: '/user',
-    layout: false,
-    routes: [
-      {
-        name: 'login',
-        path: '/user/login',
-        component: './user/login',
-      },
-    ],
-  },
+  // Preserve links to the old template without presenting a sign-in form.
+  { path: '/user/login', redirect: '/dashboard' },
+  { path: '/user', redirect: '/dashboard' },
   // Main Dashboard
   {
     path: '/dashboard',

@@ -18,6 +18,7 @@ import { useYear } from '@/contexts/YearContext';
 import {
   loadTimeEntries,
   getAvailableYears,
+  getComparablePreviousYearEntries,
   filterByYear,
   filterByPersona,
   groupByMonth,
@@ -80,15 +81,15 @@ const SleepPage: React.FC = () => {
   } else if (isCurrentYear) {
     const startOfYear = dayjs().startOf('year');
     const now = dayjs();
-    totalDays = now.diff(startOfYear, 'day', true); // Fractional days
+    totalDays = Math.max(1, now.diff(startOfYear, 'day', true)); // One observation on January 1
   } else {
     // Handle leap years correctly for past years
     totalDays = dayjs(`${selectedYear}-12-31`).dayOfYear();
   }
 
   // Previous year comparison - only for specific year
-  const prevSleepHours = !isAllTime 
-    ? sumHours(filterByPersona(filterByYear(entries, (selectedYear as number) - 1), SLEEP_PERSONA))
+  const prevSleepHours = selectedYear !== 'ALL'
+    ? sumHours(filterByPersona(getComparablePreviousYearEntries(entries, selectedYear, selectedYear - 1), SLEEP_PERSONA))
     : 0;
   const deltaHours = sleepHours - prevSleepHours;
   const deltaPercent = prevSleepHours > 0 ? ((deltaHours / prevSleepHours) * 100) : 0;
@@ -403,7 +404,7 @@ const SleepPage: React.FC = () => {
                 prefix={deltaHours >= 0 ? <RiseOutlined /> : <FallOutlined />}
               />
               <Text style={{ display: 'block', marginTop: 8 }} type="secondary">
-                Compared to {(selectedYear as number) - 1} ({deltaPercent > 0 ? '+' : ''}{deltaPercent.toFixed(1)}%)
+                Compared to {(selectedYear as number) - 1}{isCurrentYear && ' YTD'} ({deltaPercent > 0 ? '+' : ''}{deltaPercent.toFixed(1)}%)
               </Text>
             </ProCard>
           </Col>

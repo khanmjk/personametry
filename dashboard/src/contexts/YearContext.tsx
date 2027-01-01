@@ -5,7 +5,7 @@
  * Supports both specific years and "ALL" for all-time views.
  */
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, ReactNode } from 'react';
 
 export type YearSelection = number | 'ALL';
 
@@ -27,7 +27,7 @@ interface YearProviderProps {
 
 export const YearProvider: React.FC<YearProviderProps> = ({ children }) => {
   const [availableYears, setAvailableYears] = useState<number[]>([]);
-  const [selectedYear, setSelectedYearState] = useState<YearSelection>(() => {
+  const [requestedYear, setSelectedYearState] = useState<YearSelection>(() => {
     // Initialize from localStorage
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored === 'ALL') return 'ALL';
@@ -44,18 +44,11 @@ export const YearProvider: React.FC<YearProviderProps> = ({ children }) => {
     localStorage.setItem(STORAGE_KEY, year.toString());
   };
 
-  // Computed property for convenience
+  // Before the first sync of January, display the latest available year without
+  // persisting it as a user choice. Switch back when the new data arrives.
+  const selectedYear = requestedYear !== 'ALL' && availableYears.length > 0 &&
+    !availableYears.includes(requestedYear) ? availableYears[0] : requestedYear;
   const isAllTime = selectedYear === 'ALL';
-
-  // Ensure selected year is valid when available years change
-  useEffect(() => {
-    if (availableYears.length > 0 && selectedYear !== 'ALL') {
-      if (!availableYears.includes(selectedYear as number)) {
-        // Default to most recent year if current selection is invalid
-        setSelectedYear(availableYears[0]);
-      }
-    }
-  }, [availableYears, selectedYear]);
 
   return (
     <YearContext.Provider

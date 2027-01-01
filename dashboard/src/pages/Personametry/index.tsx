@@ -29,8 +29,6 @@ import {
   PERSONA_SHORT_NAMES, 
   YEAR_COLORS, 
   STATUS_COLORS,
-  META_WORK_LIFE_COLORS,
-  MetaWorkLife
 } from '@/models/personametry';
 import { useYear } from '@/contexts/YearContext';
 import {
@@ -47,7 +45,7 @@ import {
   groupEntriesByPeriod,
   getLastNDays,
   getPersonaColor,
-  filterByMetaWorkLife,
+  getWorkLifeBreakdown,
   getComparablePreviousYearEntries
 } from '@/services/personametryService';
 import YearlyStackedBar from '@/components/charts/YearlyStackedBar';
@@ -107,9 +105,6 @@ const PersonametryDashboard: React.FC = () => {
   const monthlyTrends = groupByMonth(displayedEntries);
   const totalHours = sumHours(displayedEntries);
   
-  // Calculate total hours WITH sleep for comparison (always needed for some context)
-  const totalHoursWithSleep = sumHours(yearEntries);
-
   // YoY comparison logic (respecting toggle)
   const yoyComparison = isAllTime ? [] : calculateYoYComparison(entries, selectedYear as number, (selectedYear as number) - 1)
     .filter(item => showSleep || item.persona !== SLEEP_PERSONA);
@@ -194,17 +189,7 @@ const PersonametryDashboard: React.FC = () => {
   // Extract color palette for scale configuration
   const pieColorPalette = pieData.map(p => p.color);
 
-  // WORK-LIFE PIE DATA (Replacing Persona Pie)
-  // Calculated from displayedEntries (so automatically handles sleep toggle)
-  const workHours = sumHours(filterByMetaWorkLife(displayedEntries, MetaWorkLife.WORK));
-  const lifeHours = sumHours(filterByMetaWorkLife(displayedEntries, MetaWorkLife.LIFE));
-  const sleepHours = sumHours(filterByMetaWorkLife(displayedEntries, MetaWorkLife.SLEEP_LIFE));
-  
-  const workLifeData = [
-    { type: 'Work', value: Math.round(workHours), color: META_WORK_LIFE_COLORS[MetaWorkLife.WORK] },
-    { type: 'Life', value: Math.round(lifeHours), color: META_WORK_LIFE_COLORS[MetaWorkLife.LIFE] },
-    ...(showSleep ? [{ type: 'Sleep', value: Math.round(sleepHours), color: META_WORK_LIFE_COLORS[MetaWorkLife.SLEEP_LIFE] }] : [])
-  ];
+  const workLifeData = getWorkLifeBreakdown(displayedEntries, showSleep);
 
   // Monthly Stacked Bar Data
   const monthlyStackedData: { month: string; persona: string; hours: number; monthNum: number }[] = [];
@@ -233,7 +218,7 @@ const PersonametryDashboard: React.FC = () => {
           monthlyStackedData.push({
             month,
             persona,
-            hours: Math.round(hours),
+            hours,
             monthNum: idx + 1
           });
        });
@@ -472,9 +457,6 @@ const PersonametryDashboard: React.FC = () => {
               <Col span={12}>
                 <div style={{ paddingRight: 10 }}>
                   {workLifeData.map((item) => {
-                    const percentage = totalHours > 0 || (showSleep && totalHoursWithSleep > 0)
-                        ? Math.round((item.value / sumHours(displayedEntries)) * 100) 
-                        : 0;
                     return (
                       <div 
                         key={item.type} 
@@ -485,7 +467,7 @@ const PersonametryDashboard: React.FC = () => {
                           <Text style={{ fontSize: 13 }}>{item.type}</Text>
                         </Space>
                         <Space size={12}>
-                          <Text strong style={{ fontSize: 13, minWidth: 40, textAlign: 'right' }}>{percentage}%</Text>
+                          <Text strong style={{ fontSize: 13, minWidth: 40, textAlign: 'right' }}>{item.percentage}%</Text>
                           <Text type="secondary" style={{ fontSize: 12, minWidth: 50, textAlign: 'right' }}>{formatHours(item.value)}h</Text>
                         </Space>
                       </div>
@@ -776,7 +758,7 @@ const PersonametryDashboard: React.FC = () => {
                   yAxis: { title: { text: 'Hours', style: { fontSize: 12 } }, grid: { line: { style: { stroke: '#f0f0f0' } } } },
                   tooltip: {
                     title: (datum: any) => datum.month,
-                    items: [ (datum: any) => ({ name: datum.persona, value: `${datum.hours} hrs` }) ]
+                    items: [ (datum: any) => ({ name: datum.persona, value: `${formatHours(datum.hours)} hrs` }) ]
                   }
                 };
                 return <Column {...config} />;
