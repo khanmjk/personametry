@@ -126,6 +126,7 @@ def write_feed(destination):
         print("::warning title=About page blog unavailable::No valid Personametry posts. "
               f"Check {BLOG}/feeds/posts/default/-/personametry?alt=json and the label, "
               "then rerun the build. Publishing an empty article list.")
+    print(f"Validated {len(posts)} article cards for About")
     result = {"feed": {"entry": posts, "openSearch$totalResults": {"$t": str(len(posts))}}}
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(json.dumps(result) + "\n", encoding="utf-8")

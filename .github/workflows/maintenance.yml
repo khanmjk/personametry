@@ -4,7 +4,10 @@ on:
     - cron: "23 5 * * 1"
   workflow_dispatch:
   push:
-    branches: [codex/personametry-maintenance]
+    branches: [main, "codex/**"]
+    paths: [".github/workflows/maintenance.yml", "dashboard/package*.json", "data/etl/requirements.txt", "scripts/dependency_report.py"]
+  pull_request:
+    branches: [main]
     paths: [".github/workflows/maintenance.yml", "dashboard/package*.json", "data/etl/requirements.txt", "scripts/dependency_report.py"]
 
 permissions:
@@ -61,7 +64,7 @@ jobs:
             python-audit.json
             outdated.json
           retention-days: 28
-      - name: Enforce production and critical build budgets
+      - name: Block high or critical runtime findings, critical build findings and growth above six highs
         run: |
-          node -e "const {high,critical}=require('./current-production.json').metadata.vulnerabilities; if(high+critical+require('./current-all.json').metadata.vulnerabilities.critical)process.exit(1)"
+          node -e "const {high,critical}=require('./current-production.json').metadata.vulnerabilities; const all=require('./current-all.json').metadata.vulnerabilities; if(high+critical+all.critical || all.high>6)process.exit(1)"
           python -c "import json,sys; sys.exit(bool(json.load(open('inventory.json'))['errors']))"

@@ -1,6 +1,7 @@
 """Prove the public domain serves this release, its HTML and its actual data."""
 import hashlib
 import json
+import os
 import sys
 import time
 from datetime import datetime, timezone
@@ -32,7 +33,10 @@ def manifest(dist, revision):
 def verify(revision):
     for attempt in range(6):
         try:
-            remote = json.loads(fetch('release.json', revision))
+            body = fetch('release.json', revision)
+            if 'EXPECTED_MANIFEST' in os.environ and digest(body) != os.environ['EXPECTED_MANIFEST']:
+                raise ValueError('Live manifest differs from the tested artifact')
+            remote = json.loads(body)
             if remote['revision'] != revision:
                 raise ValueError('Pages still serves a different revision')
             for path in ('index.html', 'data/timeentries_harvest.json', 'data/timeentries.json', 'data/blog.json'):
